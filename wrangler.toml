@@ -30,11 +30,19 @@ class_name = "LogHub"
 name = "VNC_TUNNEL"
 class_name = "VncTunnel"
 
+[[durable_objects.bindings]]
+name = "SSH_TUNNEL"
+class_name = "SshTunnel"
+
 [exports.LogHub]
 type = "durable-object"
 storage = "sqlite"
 
 [exports.VncTunnel]
+type = "durable-object"
+storage = "sqlite"
+
+[exports.SshTunnel]
 type = "durable-object"
 storage = "sqlite"
 
