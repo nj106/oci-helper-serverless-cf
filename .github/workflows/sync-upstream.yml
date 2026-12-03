@@ -24,7 +24,35 @@ jobs:
           git remote add upstream https://github.com/Yohann0617/oci-helper-serverless-cf.git
           git fetch upstream main
           before=$(git rev-parse HEAD)
-          git merge --no-edit upstream/main
+          git merge --no-commit --no-ff upstream/main || true
+          # workflows 之外的冲突不自动处理，直接失败等人看
+          if git diff --name-only --diff-filter=U | grep -qv '^\.github/workflows/'; then
+            echo "::error::同步合并在 workflows 之外有冲突，需人工处理"
+            git diff --name-only --diff-filter=U
+            exit 1
+          fi
+          # .github/workflows 一律以 fork 自有版本为准：GITHUB_TOKEN 无 workflows 权限，
+          # 带入上游 workflows 变更的推送会被拒（2026-12-03 上游新增 sync.yml 即因此失败）；
+          # 上游 sync.yml 是给其 fork 的同步助手，与本 fork 的同步+部署重复，不采用。
+          { git diff --cached --name-only -- .github/workflows/; git diff --name-only --diff-filter=U -- .github/workflows/; } | sort -u | while IFS= read -r f; do
+            [ -n "$f" ] || continue
+            if git cat-file -e "$before:$f" 2>/dev/null; then
+              git checkout "$before" -- "$f"
+            else
+              git rm -f --ignore-unmatch -- "$f"
+            fi
+          done
+          if git rev-parse -q --verify MERGE_HEAD >/dev/null; then
+            if git diff --cached --quiet "$before"; then
+              git merge --abort
+            else
+              git commit --no-edit
+            fi
+          fi
+          if ! git diff --quiet "$before" HEAD -- .github/workflows/; then
+            echo "::error::合并后 workflows 仍与 fork 版本不一致，拒绝推送"
+            exit 1
+          fi
           if [ "$(git rev-parse HEAD)" != "$before" ]; then
             git push origin HEAD:main
             echo "changed=true" >> "$GITHUB_OUTPUT"
